@@ -1,5 +1,6 @@
 package edu.itc.shop.api;
 
+import edu.itc.shop.api.dto.ProductDto;
 import edu.itc.shop.domain.Product;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
@@ -38,6 +39,27 @@ public class ProductResource {
     public Response create(Product product) {
         products.add(product);
         return Response.status(Response.Status.CREATED).entity(product).build();
+    }
+
+    @POST
+    @Consumes(MediaType.APPLICATION_XML)
+    @Produces(MediaType.APPLICATION_XML)
+    public Response createXml(ProductDto product) {
+        Product saved = product.toProduct(products.size() + 1L, 1);
+        products.add(saved);
+        return Response.status(Response.Status.CREATED).entity(ProductDto.from(saved)).build();
+    }
+
+    @GET
+    @Path("/{sku}")
+    @Produces(MediaType.APPLICATION_XML)
+    public Response getXml(@PathParam("sku") String sku) {
+        return products.stream()
+                .filter(product -> product.sku().equals(sku))
+                .findFirst()
+                .map(ProductDto::from)
+                .map(product -> Response.ok(product).build())
+                .orElse(Response.status(Response.Status.NOT_FOUND).build());
     }
 
     @PUT
