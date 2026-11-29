@@ -14,5 +14,8 @@ shop:
     jwt-secret: ${JWT_SECRET:}
     access-token-ttl: 15m
   seed:
-    admin-password: ${SHOP_SEED_ADMIN_PASSWORD:admin}
-    customer-password: ${SHOP_SEED_CUSTOMER_PASSWORD:alice}
+    admin-password: ${SHOP_SEED_ADMIN_PASSWORD}
+    customer-password: ${SHOP_SEED_CUSTOMER_PASSWORD}
+logging:
+  pattern:
+    level: "%5p rid=%X{rid}"

@@ -3,6 +3,7 @@ package edu.itc.shop.web;
 import java.util.List;
 import java.util.Optional;
 
+import edu.itc.shop.config.CorsConfig;
 import edu.itc.shop.config.MethodSecurityConfig;
 import edu.itc.shop.config.SecurityConfig;
 import edu.itc.shop.domain.Order;
@@ -33,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(OrderController.class)
 @ContextConfiguration(classes = {OrderController.class, ApiExceptionHandler.class})
-@Import({SecurityConfig.class, MethodSecurityConfig.class, OrderService.class})
+@Import({SecurityConfig.class, CorsConfig.class, MethodSecurityConfig.class, OrderService.class})
 class OrderControllerSecurityTest {
 
 	@Autowired MockMvc mvc;

@@ -27,7 +27,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@TestPropertySource(properties = "JWT_SECRET=integration-test-only-signing-key-48-characters")
+@TestPropertySource(properties = {
+        "JWT_SECRET=integration-test-only-signing-key-48-characters",
+        "shop.seed.customer-password=Test-alice-123"
+})
 class AuthFlowIT {
 
     @LocalServerPort int port;

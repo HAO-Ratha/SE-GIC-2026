@@ -56,7 +56,7 @@ The in-memory users from Task 1 have been replaced with H2 accounts. Spring Secu
 
 `POST /api/register` accepts a lowercase username and a password of 12 to 72 characters with uppercase, lowercase, and numeric characters. It creates a `CUSTOMER` account and returns only the username. Validation failures return `400` with field errors. An existing username returns `409`. Use `GET /api/me` after signing in to check the account and its roles.
 
-The seed users are created individually when missing. Set `SHOP_SEED_ADMIN_PASSWORD` and `SHOP_SEED_CUSTOMER_PASSWORD` to override the local demo defaults. The seeded admin has both `ADMIN` and `CUSTOMER`.
+The seed users are created individually when missing. Set `SHOP_SEED_ADMIN_PASSWORD` and `SHOP_SEED_CUSTOMER_PASSWORD` before starting the app. The seeded admin has both `ADMIN` and `CUSTOMER`.
 
 ## Task 3 order ownership and method security
 
@@ -78,3 +78,13 @@ Before starting the app, set `JWT_SECRET` to a random value of at least 32 chara
 Send `{"username":"alice","password":"<configured password>"}` as JSON to `POST /api/auth/login`. It returns a signed Bearer token that expires in 900 seconds. Send it as `Authorization: Bearer <token>` to protected endpoints, including `GET /api/orders` and `GET /api/me`. The app uses no session cookie. Wrong credentials and invalid or expired tokens return `401` with a problem JSON response.
 
 Run `./mvnw -q verify` to check registration, order security, and login through token expiry. See [security-session.md](security-session.md) for the acceptance evidence.
+
+## Task 5 API hardening and reviews
+
+Use [.env.example](.env.example) as the list of environment variables to export before starting the app. Use a cryptographically random `JWT_SECRET` and distinct seed passwords. Spring reads these values from the environment.
+
+The API permits CORS from `http://localhost:5173`. Responses include frame protection, a content security policy, `nosniff`, and a referrer policy. HTTPS responses also include HSTS. Each request receives an `X-Request-Id` that correlates with login and authorization events in the `SECURITY` log.
+
+Create a review with an authenticated `POST /api/reviews` and a JSON body containing `productId`, `stars`, and `text`. Read reviews publicly from `GET /api/products/{id}/reviews` or `GET /products/{id}/reviews.html`. The HTML view renders the stored review as text.
+
+See the [CSRF strategy](docs/csrf.md) and the [verification transcript](security-session.md).

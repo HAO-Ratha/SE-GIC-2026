@@ -187,3 +187,71 @@ Content-Type: application/problem+json
 ```
 
 AuthFlowIT also signed a test token with an expired timestamp and verified HTTP 401, the Bearer invalid_token challenge, and the problem detail Token expired or invalid. The successful login and order responses had no Set-Cookie header.
+
+## Task 5 API hardening and safe review rendering
+
+The HTTPS requests below used a local self-signed certificate. Only relevant headers are shown.
+
+```text
+OPTIONS /api/orders from http://localhost:5173
+HTTP/1.1 200
+Access-Control-Allow-Origin: http://localhost:5173
+Access-Control-Allow-Methods: GET,POST,PUT,DELETE
+Access-Control-Allow-Headers: authorization, content-type
+Access-Control-Expose-Headers: Location
+Access-Control-Max-Age: 3600
+X-Content-Type-Options: nosniff
+Strict-Transport-Security: max-age=31536000 ; includeSubDomains
+X-Frame-Options: DENY
+Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; object-src 'none'
+Referrer-Policy: strict-origin-when-cross-origin
+
+
+
+OPTIONS /api/orders from http://evil.example
+HTTP/1.1 403
+X-Content-Type-Options: nosniff
+Strict-Transport-Security: max-age=31536000 ; includeSubDomains
+X-Frame-Options: DENY
+Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; object-src 'none'
+Referrer-Policy: strict-origin-when-cross-origin
+
+
+
+HEAD /api/products over HTTPS
+HTTP/1.1 200
+X-Content-Type-Options: nosniff
+Strict-Transport-Security: max-age=31536000 ; includeSubDomains
+X-Frame-Options: DENY
+Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; object-src 'none'
+Referrer-Policy: strict-origin-when-cross-origin
+Content-Type: application/json
+
+
+
+GET /api/products/2/reviews
+HTTP/1.1 200
+X-Content-Type-Options: nosniff
+Strict-Transport-Security: max-age=31536000 ; includeSubDomains
+X-Frame-Options: DENY
+Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; object-src 'none'
+Referrer-Policy: strict-origin-when-cross-origin
+Content-Type: application/json
+
+[{"author":"alice","stars":4,"text":"<em>Literal review</em> & \"quoted text\"","id":1}]
+
+GET /products/2/reviews.html (HTML source)
+<p>&lt;em&gt;Literal review&lt;/em&gt; &amp; &quot;quoted text&quot;</p>
+
+Start without JWT_SECRET
+APPLICATION FAILED TO START
+    Property: shop.security.jwtSecret
+    Reason: must not be blank
+
+Security events matched to X-Request-Id
+2026-11-29T22:49:58.985+07:00  WARN rid=9b430b01-23bd-4e86-9f73-31801f3d3698 27304 --- [shop-secure] [1-auto-1-exec-3] SECURITY                                 : login.failed user=alice reason=BadCredentialsException
+2026-11-29T22:49:59.110+07:00  INFO rid=7bfdc8d1-2e0d-4083-9d3c-b80a5e87c414 27304 --- [shop-secure] [1-auto-1-exec-5] SECURITY                                 : login.ok user=alice type=UsernamePasswordAuthenticationToken
+2026-11-29T22:49:59.301+07:00  WARN rid=a7747c8a-1b5c-46f7-aabc-9871f8474902 27304 --- [shop-secure] [1-auto-1-exec-2] SECURITY                                 : access.denied user=alice object=OrderService.ship
+```
+
+The review contains inert markup. H2 stores the original text, JSON preserves it as a string, and Thymeleaf's `th:text` encodes the markup. An unescaped renderer such as `th:utext` would create an emphasis element from the same text. The defensive test verifies that the delivered HTML contains the escaped markers.
