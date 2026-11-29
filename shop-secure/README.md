@@ -58,4 +58,15 @@ The in-memory users from Task 1 have been replaced with H2 accounts. Spring Secu
 
 The seed users are created individually when missing. Set `SHOP_SEED_ADMIN_PASSWORD` and `SHOP_SEED_CUSTOMER_PASSWORD` to override the local demo defaults. The seeded admin has both `ADMIN` and `CUSTOMER`.
 
-See [security-session.md](security-session.md) for the HTTP and database evidence.
+## Task 3 order ownership and method security
+
+Use HTTP Basic with the order endpoints.
+
+| Endpoint | Access |
+| --- | --- |
+| `POST /api/orders` | Create an order with a JSON body such as `{"productId":2,"quantity":1}`. The authenticated user becomes the owner. |
+| `GET /api/orders` | View your own history. An admin can use `?customer=alice` to view a customer's history. |
+| `GET /api/orders/{id}` | View an order as its owner or an admin. |
+| `POST /api/orders/{id}/ship` | Ship an order as an admin. |
+
+Method-level rules enforce order access, and the role hierarchy gives admins customer permissions. Run `./mvnw -q verify` to check registration and the eight order security cases. See [security-session.md](security-session.md) for the HTTP and database evidence for Tasks 1–3.

@@ -1,6 +1,8 @@
 package edu.itc.shop.domain;
 
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -16,20 +18,28 @@ public class Order {
     private String customer;
     private Long productId;
     private int quantity;
-    private String status; // NEW, SHIPPED, CANCELLED
+    @Enumerated(EnumType.STRING)
+    private Status status;
 
     public Order() {}
     public Order(String customer, Long productId, int quantity) {
         this.customer = customer;
         this.productId = productId;
         this.quantity = quantity;
-        this.status = "NEW";
+        this.status = Status.NEW;
     }
 
     public Long getId() { return id; }
     public String getCustomer() { return customer; }
     public Long getProductId() { return productId; }
     public int getQuantity() { return quantity; }
-    public String getStatus() { return status; }
-    public void setStatus(String status) { this.status = status; }
+    public Status getStatus() { return status; }
+
+    public void ship() {
+        status = Status.SHIPPED;
+    }
+
+    public enum Status {
+        NEW, SHIPPED, CANCELLED
+    }
 }

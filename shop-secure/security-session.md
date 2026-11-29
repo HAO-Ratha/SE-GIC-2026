@@ -96,3 +96,39 @@ RegistrationTest queried the H2 users table through UserAccountRepository and ve
 USERNAME  PASSWORD_HASH             ENABLED
 bob       {bcrypt}$2a$10$[redacted]  TRUE
 ```
+
+## Task 3 order ownership and method security
+
+These responses are from a fresh local run with demo seed passwords supplied through the environment. Bob was registered with the Task 2 command before the order checks.
+
+```text
+$ curl -i -u alice:Alice-pass-123 http://localhost:58433/api/orders -H 'Content-Type: application/json' -d '{"productId":2,"quantity":1}'
+HTTP/1.1 201
+Location: /api/orders/1
+Content-Type: application/json
+
+{"customer":"alice","productId":2,"quantity":1,"id":1,"status":"NEW"}
+
+$ curl -i -u bob:Correct-Horse-9 http://localhost:58433/api/orders/1
+HTTP/1.1 403
+Content-Type: application/problem+json
+
+{"detail":"Access denied","instance":"/api/orders/1","status":403,"title":"Forbidden"}
+
+$ curl -i -u admin:Admin-pass-123 http://localhost:58433/api/orders/1
+HTTP/1.1 200
+Content-Type: application/json
+
+{"customer":"alice","productId":2,"quantity":1,"id":1,"status":"NEW"}
+
+$ curl -i -u admin:Admin-pass-123 -X POST http://localhost:58433/api/orders/1/ship
+HTTP/1.1 204
+
+$ curl -i -u alice:Alice-pass-123 http://localhost:58433/api/orders/1
+HTTP/1.1 200
+Content-Type: application/json
+
+{"customer":"alice","productId":2,"quantity":1,"id":1,"status":"SHIPPED"}
+```
+
+Maven verification passed all five OrderServiceSecurityTest cases and all three OrderControllerSecurityTest cases.

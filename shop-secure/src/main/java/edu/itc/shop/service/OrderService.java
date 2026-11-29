@@ -2,6 +2,7 @@ package edu.itc.shop.service;
 
 import java.util.List;
 
+import org.springframework.security.access.prepost.PostAuthorize;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,24 +18,37 @@ public class OrderService {
         this.orders = orders;
     }
 
-    @PreAuthorize("#customer == authentication.name")
+    @PreAuthorize("#customerId == authentication.name")
     @Transactional
-    public Order place(String customer, Long productId, int quantity) {
-        return orders.save(new Order(customer, productId, quantity));
+    public Order place(String customerId, PlaceOrder command) {
+        return orders.save(new Order(customerId, command.productId(), command.quantity()));
     }
 
-    @PreAuthorize("hasRole('ADMIN') or #customer == authentication.name")
-    public List<Order> list(String customer) {
-        return orders.findByCustomer(customer);
+    @PreAuthorize("hasRole('ADMIN') or #customerId == authentication.name")
+    public List<Order> history(String customerId) {
+        return orders.findByCustomer(customerId);
+    }
+
+    @PostAuthorize("hasRole('ADMIN') or returnObject.customer == authentication.name")
+    public Order get(long id) {
+        return findOrder(id);
     }
 
     @PreAuthorize("hasRole('ADMIN')")
-    public void ship(Long id) {
-        // We will fill this in later
+    @Transactional
+    public void ship(long id) {
+        findOrder(id).ship();
     }
 
     @PreAuthorize("hasRole('ADMIN')")
-    public void all() {
-        // We will fill this in later
+    public List<Order> all() {
+        return orders.findAll();
+    }
+
+    private Order findOrder(long id) {
+        return orders.findById(id).orElseThrow(() -> new OrderNotFoundException(id));
+    }
+
+    public record PlaceOrder(long productId, int quantity) {
     }
 }
