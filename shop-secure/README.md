@@ -1,0 +1,53 @@
+# Shop Secure
+
+A Spring Boot product API backed by an in-memory H2 database.
+
+## Task 1 default security
+
+Before adding `SecurityConfig`, I started the app with `--debug`. With the OAuth2 Resource Server starter on the classpath, Spring Boot 4.1.1 skipped `UserDetailsServiceAutoConfiguration` because `OpaqueTokenIntrospector` was present and no default username or password property was set.
+
+For the second run I passed `--spring.security.user.name=user` alongside `--debug`. The report then showed `UserDetailsServiceAutoConfiguration matched`. It created the default in-memory user and generated the password. `ServletWebSecurityAutoConfiguration` supplied the default filter chain, so the same catalogue request returned `401` anonymously and `200` with HTTP Basic credentials.
+
+The password below came from a local run that has ended. Spring Boot generates a new value on each run of that configuration.
+
+```text
+Using generated security password: 0ee845ed-254e-41e2-9f8f-4be102b9da11
+
+$ curl -i http://localhost:8080/api/products
+HTTP/1.1 401
+Set-Cookie: JSESSIONID=<redacted>; Path=/; HttpOnly
+WWW-Authenticate: Basic realm="Realm", charset="UTF-8"
+X-Content-Type-Options: nosniff
+X-XSS-Protection: 0
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Pragma: no-cache
+Expires: 0
+X-Frame-Options: DENY
+Content-Length: 0
+Date: Sun, 29 Nov 2026 07:17:15 GMT
+
+
+$ curl -i -u user:0ee845ed-254e-41e2-9f8f-4be102b9da11 http://localhost:8080/api/products
+HTTP/1.1 200
+X-Content-Type-Options: nosniff
+X-XSS-Protection: 0
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Pragma: no-cache
+Expires: 0
+X-Frame-Options: DENY
+Content-Type: application/json
+Content-Length: 171
+Date: Sun, 29 Nov 2026 07:17:16 GMT
+
+[{"name":"USB-C cable","price":7.90,"stock":25,"id":1},{"name":"Laptop stand","price":29.90,"stock":12,"id":2},{"name":"Wireless keyboard","price":39.90,"stock":8,"id":3}]
+```
+
+## Run the Task 1 API
+
+```sh
+./mvnw spring-boot:run
+```
+
+Catalogue reads are public. Product creation requires authentication, and product deletion requires the `ADMIN` role. The local demo users are `admin/admin` (`ADMIN`) and `alice/alice` (`CUSTOMER`). This lab uses command-line clients that send `Authorization` explicitly. Browsers can resend cached Basic credentials automatically, so the lab's CSRF setting is scoped to that command-line flow.
+
+See [security-session.md](security-session.md) for the verified Task 1 responses.
