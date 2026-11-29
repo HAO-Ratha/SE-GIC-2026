@@ -42,7 +42,7 @@ Date: Sun, 29 Nov 2026 07:17:16 GMT
 [{"name":"USB-C cable","price":7.90,"stock":25,"id":1},{"name":"Laptop stand","price":29.90,"stock":12,"id":2},{"name":"Wireless keyboard","price":39.90,"stock":8,"id":3}]
 ```
 
-## Run the Task 1 API
+## Run the API
 
 ```sh
 ./mvnw spring-boot:run
@@ -50,4 +50,12 @@ Date: Sun, 29 Nov 2026 07:17:16 GMT
 
 Catalogue reads are public. Product creation requires authentication, and product deletion requires the `ADMIN` role. The local demo users are `admin/admin` (`ADMIN`) and `alice/alice` (`CUSTOMER`). This lab uses command-line clients that send `Authorization` explicitly. Browsers can resend cached Basic credentials automatically, so the lab's CSRF setting is scoped to that command-line flow.
 
-See [security-session.md](security-session.md) for the verified Task 1 responses.
+## Task 2 database-backed accounts
+
+The in-memory users from Task 1 have been replaced with H2 accounts. Spring Security loads authorities through `JpaUserDetailsService` and stores passwords using a delegating encoder with bcrypt.
+
+`POST /api/register` accepts a lowercase username and a password of 12 to 72 characters with uppercase, lowercase, and numeric characters. It creates a `CUSTOMER` account and returns only the username. Validation failures return `400` with field errors. An existing username returns `409`. Use `GET /api/me` with HTTP Basic to check the account and its roles.
+
+The seed users are created individually when missing. Set `SHOP_SEED_ADMIN_PASSWORD` and `SHOP_SEED_CUSTOMER_PASSWORD` to override the local demo defaults. The seeded admin has both `ADMIN` and `CUSTOMER`.
+
+See [security-session.md](security-session.md) for the HTTP and database evidence.

@@ -16,8 +16,6 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import tools.jackson.databind.json.JsonMapper;
@@ -37,6 +35,7 @@ public class SecurityConfig {
 		http.authorizeHttpRequests(auth -> auth
 				.requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
 				.requestMatchers(HttpMethod.DELETE, "/api/products/**").hasRole("ADMIN")
+				.requestMatchers(HttpMethod.POST, "/api/register").permitAll()
 				.requestMatchers("/api/**").authenticated()
 				.anyRequest().denyAll())
 				.httpBasic(basic -> basic.authenticationEntryPoint(unauthorized))
@@ -50,11 +49,6 @@ public class SecurityConfig {
 						.accessDeniedHandler((request, response, exception) ->
 								writeProblem(json, request, response, HttpStatus.FORBIDDEN, "Access denied")));
 		return http.build();
-	}
-
-	@Bean
-	PasswordEncoder passwordEncoder() {
-		return new BCryptPasswordEncoder();
 	}
 
 	private static void writeProblem(JsonMapper json, HttpServletRequest request, HttpServletResponse response,

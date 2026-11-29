@@ -59,3 +59,40 @@ X-Frame-Options: DENY
 Date: Sun, 29 Nov 2026 07:19:08 GMT
 
 ```
+
+## Task 2 registration and database-backed authentication
+
+The responses below are from a fresh local run. Only relevant response headers are shown.
+
+```text
+$ curl -i http://localhost:52180/api/register -H 'Content-Type: application/json' -d '{"username":"bob","password":"short"}'
+HTTP/1.1 400
+Content-Type: application/problem+json
+
+{"detail":"Validation failed","instance":"/api/register","status":400,"title":"Bad Request","errors":[{"field":"password","message":"must contain an upper-case letter, a lower-case letter and a digit"},{"field":"password","message":"size must be between 12 and 72"}]}
+
+$ curl -i http://localhost:52180/api/register -H 'Content-Type: application/json' -d '{"username":"bob","password":"Correct-Horse-9"}'
+HTTP/1.1 201
+Content-Type: application/json
+
+{"username":"bob"}
+
+$ curl -i http://localhost:52180/api/register -H 'Content-Type: application/json' -d '{"username":"bob","password":"Correct-Horse-9"}'
+HTTP/1.1 409
+Content-Type: application/problem+json
+
+{"detail":"Username is already taken: bob","instance":"/api/register","status":409,"title":"Conflict"}
+
+$ curl -i -u bob:Correct-Horse-9 http://localhost:52180/api/me
+HTTP/1.1 200
+Content-Type: application/json
+
+{"name":"bob","roles":["ROLE_CUSTOMER"]}
+```
+
+RegistrationTest queried the H2 users table through UserAccountRepository and verified that bcrypt matches the demo password. The hash suffix is redacted.
+
+```text
+USERNAME  PASSWORD_HASH             ENABLED
+bob       {bcrypt}$2a$10$[redacted]  TRUE
+```

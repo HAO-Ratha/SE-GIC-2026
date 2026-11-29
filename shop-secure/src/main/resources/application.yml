@@ -9,3 +9,7 @@ spring:
   h2:
     console:
       enabled: false
+shop:
+  seed:
+    admin-password: ${SHOP_SEED_ADMIN_PASSWORD:admin}
+    customer-password: ${SHOP_SEED_CUSTOMER_PASSWORD:alice}

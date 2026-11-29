@@ -2,6 +2,7 @@ package edu.itc.shop.service;
 
 import java.util.Set;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,9 +24,13 @@ public class AccountService {
     @Transactional
     public UserAccount register(String username, String rawPassword, Set<Role> roles) {
         if (users.existsByUsername(username)) {
-            throw new IllegalArgumentException("Username taken: " + username);
+            throw new UsernameTakenException(username);
         }
         UserAccount account = new UserAccount(username, encoder.encode(rawPassword), roles);
-        return users.save(account);
+        try {
+            return users.saveAndFlush(account);
+        } catch (DataIntegrityViolationException exception) {
+            throw new UsernameTakenException(username, exception);
+        }
     }
 }
