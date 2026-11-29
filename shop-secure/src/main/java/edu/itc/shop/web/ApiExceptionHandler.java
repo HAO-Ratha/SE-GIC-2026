@@ -4,6 +4,7 @@ import edu.itc.shop.service.ProductNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -28,6 +29,11 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(ProductNotFoundException.class)
 	ProblemDetail productNotFound(ProductNotFoundException exception) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
+	}
+
+	@ExceptionHandler(AccessDeniedException.class)
+	ProblemDetail accessDenied() {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Access denied");
 	}
 
 	private record FieldViolation(String field, String message) {
