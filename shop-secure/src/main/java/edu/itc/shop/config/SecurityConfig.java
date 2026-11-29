@@ -15,6 +15,8 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import tools.jackson.databind.json.JsonMapper;
@@ -24,22 +26,26 @@ import tools.jackson.databind.json.JsonMapper;
 public class SecurityConfig {
 
 	@Bean
-	SecurityFilterChain api(HttpSecurity http, JsonMapper json) throws Exception {
+	SecurityFilterChain api(HttpSecurity http, JsonMapper json, JwtAuthenticationConverter converter) throws Exception {
 		AuthenticationEntryPoint unauthorized = (request, response, exception) -> {
-			response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Basic realm=\"Realm\"");
-			writeProblem(json, request, response, HttpStatus.UNAUTHORIZED, "Authentication required");
+			boolean invalidToken = exception instanceof OAuth2AuthenticationException;
+			response.setHeader(HttpHeaders.WWW_AUTHENTICATE, invalidToken ? "Bearer error=\"invalid_token\"" : "Bearer");
+			writeProblem(json, request, response, HttpStatus.UNAUTHORIZED,
+					invalidToken ? "Token expired or invalid" : "Authentication required");
 		};
 
 		http.authorizeHttpRequests(auth -> auth
 				.requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
 				.requestMatchers(HttpMethod.DELETE, "/api/products/**").hasRole("ADMIN")
 				.requestMatchers(HttpMethod.POST, "/api/register").permitAll()
+				.requestMatchers("/api/auth/**").permitAll()
 				.requestMatchers("/api/**").authenticated()
 				.anyRequest().denyAll())
-				.httpBasic(basic -> basic.authenticationEntryPoint(unauthorized))
+				.oauth2ResourceServer(oauth -> oauth.authenticationEntryPoint(unauthorized)
+						.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
 				.formLogin(form -> form.disable())
 				.logout(logout -> logout.disable())
-				// CSRF is disabled for this CLI-only API, whose clients explicitly send Authorization without cookies.
+				// CSRF is disabled because the API accepts only explicit Bearer credentials in Authorization.
 				.csrf(csrf -> csrf.disable())
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.exceptionHandling(exceptions -> exceptions

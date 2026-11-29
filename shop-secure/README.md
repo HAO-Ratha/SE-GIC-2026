@@ -48,19 +48,19 @@ Date: Sun, 29 Nov 2026 07:17:16 GMT
 ./mvnw spring-boot:run
 ```
 
-Catalogue reads are public. Product creation requires authentication, and product deletion requires the `ADMIN` role. The local demo users are `admin/admin` (`ADMIN`) and `alice/alice` (`CUSTOMER`). This lab uses command-line clients that send `Authorization` explicitly. Browsers can resend cached Basic credentials automatically, so the lab's CSRF setting is scoped to that command-line flow.
+Catalogue reads are public. Product creation requires authentication, and product deletion requires the `ADMIN` role. The HTTP Basic examples in Tasks 1–3 show those milestones. Use the JWT login described under Task 4 when running the current version.
 
 ## Task 2 database-backed accounts
 
 The in-memory users from Task 1 have been replaced with H2 accounts. Spring Security loads authorities through `JpaUserDetailsService` and stores passwords using a delegating encoder with bcrypt.
 
-`POST /api/register` accepts a lowercase username and a password of 12 to 72 characters with uppercase, lowercase, and numeric characters. It creates a `CUSTOMER` account and returns only the username. Validation failures return `400` with field errors. An existing username returns `409`. Use `GET /api/me` with HTTP Basic to check the account and its roles.
+`POST /api/register` accepts a lowercase username and a password of 12 to 72 characters with uppercase, lowercase, and numeric characters. It creates a `CUSTOMER` account and returns only the username. Validation failures return `400` with field errors. An existing username returns `409`. Use `GET /api/me` after signing in to check the account and its roles.
 
 The seed users are created individually when missing. Set `SHOP_SEED_ADMIN_PASSWORD` and `SHOP_SEED_CUSTOMER_PASSWORD` to override the local demo defaults. The seeded admin has both `ADMIN` and `CUSTOMER`.
 
 ## Task 3 order ownership and method security
 
-Use HTTP Basic with the order endpoints.
+Use a Bearer token with the order endpoints.
 
 | Endpoint | Access |
 | --- | --- |
@@ -69,4 +69,12 @@ Use HTTP Basic with the order endpoints.
 | `GET /api/orders/{id}` | View an order as its owner or an admin. |
 | `POST /api/orders/{id}/ship` | Ship an order as an admin. |
 
-Method-level rules enforce order access, and the role hierarchy gives admins customer permissions. Run `./mvnw -q verify` to check registration and the eight order security cases. See [security-session.md](security-session.md) for the HTTP and database evidence for Tasks 1–3.
+Method-level rules enforce order access, and the role hierarchy gives admins customer permissions.
+
+## Task 4 JWT login
+
+Before starting the app, set `JWT_SECRET` to a random value of at least 32 characters. In a shell with OpenSSL, use `export JWT_SECRET=$(openssl rand -base64 48)`.
+
+Send `{"username":"alice","password":"<configured password>"}` as JSON to `POST /api/auth/login`. It returns a signed Bearer token that expires in 900 seconds. Send it as `Authorization: Bearer <token>` to protected endpoints, including `GET /api/orders` and `GET /api/me`. The app uses no session cookie. Wrong credentials and invalid or expired tokens return `401` with a problem JSON response.
+
+Run `./mvnw -q verify` to check registration, order security, and login through token expiry. See [security-session.md](security-session.md) for the acceptance evidence.

@@ -132,3 +132,58 @@ Content-Type: application/json
 ```
 
 Maven verification passed all five OrderServiceSecurityTest cases and all three OrderControllerSecurityTest cases.
+
+## Task 4 JWT login and stateless authorization
+
+The token signature is omitted. The header and payload were decoded locally from the successful response. JWT claims are Base64URL-encoded, so clients can read them. The HS256 signature protects their integrity, and the claims contain no credentials.
+
+```text
+POST http://localhost:56032/api/auth/login
+HTTP/1.1 200
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Content-Type: application/json
+
+{"token":"<redacted>","tokenType":"Bearer","expiresIn":900}
+
+Decoded header
+{"alg":"HS256"}
+Decoded payload
+{"iss":"shop-api","sub":"alice","exp":1795968073,"iat":1795967173,"jti":"f507c66d-0af3-49b8-b6b0-48f8b463e08c","roles":["ROLE_CUSTOMER"]}
+
+GET /api/orders with the issued token
+HTTP/1.1 200
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Content-Type: application/json
+
+[]
+
+GET /api/orders with a malformed Bearer token
+HTTP/1.1 401
+WWW-Authenticate: Bearer error="invalid_token"
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Content-Type: application/problem+json
+
+{"detail":"Token expired or invalid","instance":"/api/orders","status":401,"title":"Unauthorized"}
+
+POST /api/auth/login with an incorrect password
+HTTP/1.1 401
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Content-Type: application/problem+json
+
+{"detail":"Bad credentials","instance":"/api/auth/login","status":401,"title":"Unauthorized"}
+
+GET /api/orders with HTTP Basic
+HTTP/1.1 401
+WWW-Authenticate: Bearer
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Content-Type: application/problem+json
+
+{"detail":"Authentication required","instance":"/api/orders","status":401,"title":"Unauthorized"}
+```
+
+AuthFlowIT also signed a test token with an expired timestamp and verified HTTP 401, the Bearer invalid_token challenge, and the problem detail Token expired or invalid. The successful login and order responses had no Set-Cookie header.

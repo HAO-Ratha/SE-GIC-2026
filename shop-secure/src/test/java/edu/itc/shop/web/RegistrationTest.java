@@ -7,10 +7,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -19,11 +20,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@ActiveProfiles("test")
 class RegistrationTest {
 
 	@Autowired MockMvc mvc;
 	@Autowired UserAccountRepository accounts;
 	@Autowired PasswordEncoder encoder;
+	@Autowired JsonMapper json;
 
 	@Test
 	void registersWithBcryptAndRejectsDuplicateUsername() throws Exception {
@@ -41,7 +44,10 @@ class RegistrationTest {
 		assertThat(account.getPasswordHash()).startsWith("{bcrypt}$2a$10$");
 		assertThat(encoder.matches("Correct-Horse-9", account.getPasswordHash())).isTrue();
 
-		mvc.perform(get("/api/me").with(httpBasic("bob", "Correct-Horse-9")))
+		String login = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		String token = json.readTree(login).get("token").asString();
+		mvc.perform(get("/api/me").header("Authorization", "Bearer " + token))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.name").value("bob"))
 				.andExpect(jsonPath("$.roles[0]").value("ROLE_CUSTOMER"));
