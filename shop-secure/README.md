@@ -71,13 +71,92 @@ Use a Bearer token with the order endpoints.
 
 Method-level rules enforce order access, and the role hierarchy gives admins customer permissions.
 
-## Task 4 JWT login
+## Task 4 test JWT authentication
 
-Before starting the app, set `JWT_SECRET` to a random value of at least 32 characters. In a shell with OpenSSL, use `export JWT_SECRET=$(openssl rand -base64 48)`.
+### 1. Start the API
 
-Send `{"username":"alice","password":"<configured password>"}` as JSON to `POST /api/auth/login`. It returns a signed Bearer token that expires in 900 seconds. Send it as `Authorization: Bearer <token>` to protected endpoints, including `GET /api/orders` and `GET /api/me`. The app uses no session cookie. Wrong credentials and invalid or expired tokens return `401` with a problem JSON response.
+If the server is already running, use its port and configured seed password in the next step. For a fresh local run, open PowerShell in `shop-secure` with a JDK that supports Java 25. Generate a signing key and use local test passwords before starting Maven.
 
-Run `./mvnw -q verify` to check registration, order security, and login through token expiry. See [security-session.md](security-session.md) for the acceptance evidence.
+```powershell
+# Set this to the path of your installed JDK 25 or newer.
+$env:JAVA_HOME = 'C:\Program Files\Java\jdk-27'
+$key = New-Object byte[] 48
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+try { $rng.GetBytes($key) } finally { $rng.Dispose() }
+$env:JWT_SECRET = [Convert]::ToBase64String($key)
+$env:SHOP_SEED_ADMIN_PASSWORD = 'Admin-demo-123'
+$env:SHOP_SEED_CUSTOMER_PASSWORD = 'Alice-demo-123'
+.\mvnw.cmd spring-boot:run
+```
+
+### 2. Sign in and save the token
+
+Open a second PowerShell terminal. Use port `8080` for the default server or change it to your running port, such as `8081`. For the fresh local run above, enter `Alice-demo-123` when prompted.
+
+```powershell
+$base = 'http://localhost:8080'
+$password = Read-Host 'Password for alice' -AsSecureString
+$body = @{
+    username = 'alice'
+    password = [System.Net.NetworkCredential]::new('', $password).Password
+} | ConvertTo-Json -Compress
+$login = Invoke-RestMethod -Method Post -Uri "$base/api/auth/login" `
+    -ContentType 'application/json' -Body $body
+$token = $login.token
+$login | Select-Object tokenType, expiresIn
+```
+
+Expect HTTP `200`, `tokenType` of `Bearer`, and `expiresIn` of `900` seconds. A server restart with a new signing key requires a fresh login.
+
+### 3. Call protected endpoints
+
+```powershell
+curl.exe -i -H "Authorization: Bearer $token" "$base/api/orders"
+curl.exe -i -H "Authorization: Bearer $token" "$base/api/me"
+```
+
+Both return `200`. A fresh database gives Alice an empty order list. The account endpoint returns `{"name":"alice","roles":["ROLE_CUSTOMER"]}`. The API authenticates each request with the token and sends no `Set-Cookie` header.
+
+### 4. Inspect the JWT locally
+
+```powershell
+function Read-JwtSegment([string] $segment) {
+    $base64 = $segment.Replace('-', '+').Replace('_', '/')
+    $length = [int]([Math]::Ceiling($base64.Length / 4.0) * 4)
+    [Text.Encoding]::UTF8.GetString(
+        [Convert]::FromBase64String($base64.PadRight($length, '='))
+    ) | ConvertFrom-Json
+}
+
+$parts = $token.Split('.')
+Read-JwtSegment $parts[0]
+Read-JwtSegment $parts[1]
+```
+
+Expect `alg=HS256` in the header and `iss=shop-api`, `sub=alice`, `roles`, `iat`, `exp`, and `jti` in the payload. The payload is Base64URL-encoded and readable. The server verifies the signature when it accepts the token.
+
+### 5. Check rejection and expiry
+
+```powershell
+curl.exe -i "$base/api/orders"
+curl.exe -i -H 'Authorization: Bearer not.a.jwt' "$base/api/orders"
+@{ username = 'alice'; password = 'wrong-password' } | ConvertTo-Json -Compress |
+    curl.exe -i -H 'Content-Type: application/json' --data-binary '@-' "$base/api/auth/login"
+```
+
+| Request | Expected result |
+| --- | --- |
+| Orders without a token | `401` with a `Bearer` challenge and `Authentication required`. |
+| Orders with a malformed token | `401` with `Bearer error="invalid_token"` and `Token expired or invalid`. |
+| Login with a wrong password | `401` with `Bad credentials`. |
+
+All three return `application/problem+json`. To check expiry immediately, run the integration test from `shop-secure` in a separate terminal with `JAVA_HOME` set as shown in step 1.
+
+```powershell
+.\mvnw.cmd -q '-Dit.test=AuthFlowIT' test-compile failsafe:integration-test failsafe:verify
+```
+
+`AuthFlowIT` runs on a separate port and checks login, protected access, and rejection of a correctly signed test token whose expiry is in the past. This command skips repackaging, so you can use it while the server is running. See [security-session.md](security-session.md) for the recorded responses.
 
 ## Task 5 API hardening and reviews
 
