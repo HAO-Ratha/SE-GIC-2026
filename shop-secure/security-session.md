@@ -255,3 +255,18 @@ Security events matched to X-Request-Id
 ```
 
 The review contains inert markup. H2 stores the original text, JSON preserves it as a string, and Thymeleaf's `th:text` encodes the markup. An unescaped renderer such as `th:utext` would create an emphasis element from the same text. The defensive test verifies that the delivered HTML contains the escaped markers.
+
+## Challenge authentication lifecycle and audit
+
+`AuthLifecycleIT` runs the API on a random local port. Its assertions record the following responses and database results. Token values are omitted.
+
+| Check | Verified result |
+| --- | --- |
+| Login and access to orders | `200` for login and `200` with the access JWT. H2 holds the SHA-256 hash of the 32-byte refresh token. |
+| Refresh and reuse | `200` with a new refresh token. Reuse of the original token returns `401` and records `REFRESH_REUSE_DETECTED`. The replacement refresh token then returns `401` too. |
+| Simultaneous refresh requests | One request returns `200` and one returns `401`. The replacement is revoked after the reuse is detected. |
+| Logout | `204`. The logged-out family's refresh token returns `401`. A separate login session still refreshes successfully. |
+| Login failures and lockout | Five bad passwords return `401`. Attempt six returns `429` with `Retry-After: 60`. Correct credentials still return the generic `401` after the rate window resets and succeed after the lock expires. |
+| Audit access and role changes | An anonymous audit read returns `401`, a customer read returns `403`, and an admin read returns `200`. Role changes return `204` and appear in the audit with the request ID. |
+
+`LoginRateLimiterTest` checks the IP and username limits independently. See the [OWASP checklist](docs/owasp-checklist.md) for the corresponding controls and release gaps.

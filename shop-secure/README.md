@@ -75,11 +75,11 @@ Method-level rules enforce order access, and the role hierarchy gives admins cus
 
 ### 1. Start the API
 
-If the server is already running, use its port and configured seed password in the next step. For a fresh local run, open PowerShell in `shop-secure` with a JDK that supports Java 25. Generate a signing key and use local test passwords before starting Maven.
+If the server is already running, use its port and configured seed password in the next step. For a fresh local run, open PowerShell in `shop-secure` with JDK 21. Generate a signing key and use local test passwords before starting Maven.
 
 ```powershell
-# Set this to the path of your installed JDK 25 or newer.
-$env:JAVA_HOME = 'C:\Program Files\Java\jdk-27'
+# Set this to the path of your installed JDK 21.
+$env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.8'
 $key = New-Object byte[] 48
 $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
 try { $rng.GetBytes($key) } finally { $rng.Dispose() }
@@ -167,3 +167,18 @@ The API permits CORS from `http://localhost:5173`. Responses include frame prote
 Create a review with an authenticated `POST /api/reviews` and a JSON body containing `productId`, `stars`, and `text`. Read reviews publicly from `GET /api/products/{id}/reviews` or `GET /products/{id}/reviews.html`. The HTML view renders the stored review as text.
 
 See the [CSRF strategy](docs/csrf.md) and the [verification transcript](security-session.md).
+
+## Challenge refresh sessions and security auditing
+
+`POST /api/auth/login` returns a 15-minute access JWT and an opaque refresh token valid for seven days. Use the access JWT in the `Authorization` header and submit the refresh token only to the refresh or logout endpoint.
+
+| Endpoint | Result |
+| --- | --- |
+| `POST /api/auth/refresh` with `{"refreshToken":"<current token>"}` | Returns a new access JWT and refresh token. Replace the saved refresh token with the new one. Reusing a rotated token revokes its whole session and returns `401`. |
+| `POST /api/auth/logout` with `{"refreshToken":"<current token>"}` | Revokes that session's refresh tokens and returns `204`. Access JWTs already issued are usable until expiry. |
+| `GET /api/admin/audit?username=alice` | Returns matching audit events, newest first. An admin can omit the filter to see all events. |
+| `PUT /api/admin/accounts/alice/roles` with `{"roles":["CUSTOMER"]}` | An admin replaces the account's roles and receives `204`. A changed role is recorded, and subsequent tokens use the new roles. |
+
+Login allows five attempts per minute per client IP and per username. The next attempt returns `429` and `Retry-After`. Five consecutive bad passwords lock the account for 15 minutes. A locked account still receives the generic `401`, and a successful login clears the failure counter. The in-memory rate limiter applies to a single application instance and uses the servlet's remote address.
+
+Run `./mvnw -q verify` for the full suite, including `AuthLifecycleIT`. See the [OWASP checklist](docs/owasp-checklist.md) for the controls and remaining release gaps.

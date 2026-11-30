@@ -544,4 +544,103 @@ Task 3 · Roles and method security	20	All five rules as annotations incl. owner
 Task 4 · JWT login and stateless API	20	Correct claims and expiry, secret from the environment, resource-server validation, generic 401s, jwt() tests and end-to-end flow incl. expired token.
 Task 5 · Hardening	25	CSRF document, single-origin CORS, verified headers, XSS demo defeated by encoding, no secrets in git, security event logging with request ids.
 Code quality	10	Layered packages, constructor injection, no business rules in controllers, meaningful commit history with tags per task, README and security-session.md complete.
+
 ★ Challenge (extra credit)	+20	All four acceptance items ticked; AuthLifecycleIT green; OWASP checklist with evidence.
+Challenge: refresh tokens, lockout, audit log and an OWASP checklist
+Hard
+120 min · optional, extra credit
+Scenario
+The shop goes live. Access tokens must stay short-lived without forcing customers to log in every 15 minutes, a stolen refresh token must be detectable, brute-force logins must be slowed down and locked out, every security-relevant event must be kept in an audit table, and the team lead wants a one-page OWASP Top 10 checklist with evidence before the release.
+
+Requirements
+Refresh tokens with rotation. POST /api/auth/login additionally returns an opaque refreshToken (32 random bytes, base64url). Store only its SHA-256 hash in a refresh_tokens table (id, tokenHash, username, familyId, expiresAt (7 days), revokedAt, replacedBy). POST /api/auth/refresh exchanges a valid refresh token for a new access token and a new refresh token, revoking the old one. Presenting an already-rotated token revokes the whole familyId (theft detected). POST /api/auth/logout revokes the family.
+Rate limiting. Limit /api/auth/login to 5 attempts per minute per IP and per username with Bucket4j (com.bucket4j:bucket4j-core) or a simple ConcurrentHashMap counter with expiry; excess → 429 problem+json with Retry-After.
+Account lockout. After 5 consecutive failures lock the account for 15 minutes (failedAttempts, lockedUntil on UserAccount, driven by the authentication events). A locked account yields the same generic 401 as a wrong password (no enumeration), but the audit log records LOCKED. Successful login resets the counter.
+Audit log. security_audit table (at, type, username, ip, requestId, detail) written by an AuditService with @Transactional(propagation = REQUIRES_NEW) for: LOGIN_OK, LOGIN_FAILED, LOCKED, TOKEN_REFRESHED, REFRESH_REUSE_DETECTED, LOGOUT, ACCESS_DENIED, ROLE_CHANGED. Expose GET /api/admin/audit?username= for ADMIN only.
+OWASP checklist. docs/owasp-checklist.md: a table with the ten 2021 categories, the control in this project (class or config line) and the evidence (test name or transcript). Categories without a control (A06, A10) must state the gap and the planned mitigation.
+Integration suite. AuthLifecycleIT (@SpringBootTest(webEnvironment = RANDOM_PORT)) covering: login → access → refresh (old refresh token now rejected) → access with the new token → reuse of the old refresh token → whole family revoked → 401 on the newest token's refresh; plus lockout after 5 failures and a 429 from the rate limiter.
+Skeleton
+@Service
+public class RefreshTokenService {
+    private static final Duration TTL = Duration.ofDays(7);
+    private final RefreshTokenRepository repo;
+    private final SecureRandom random = new SecureRandom();
+    // constructor
+
+    public record Issued(String rawToken, RefreshToken entity) {}
+
+    @Transactional
+    public Issued issue(String username, UUID family) {
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        String raw = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        RefreshToken t = new RefreshToken(sha256(raw), username, family, Instant.now().plus(TTL));
+        return new Issued(raw, repo.save(t));
+    }
+
+    @Transactional
+    public Issued rotate(String raw) {
+        RefreshToken current = repo.findByTokenHash(sha256(raw))
+                .orElseThrow(() -> new InvalidRefreshTokenException("unknown"));
+        if (current.isRevoked()) {
+            // TODO: reuse detected → revoke the whole family, audit REFRESH_REUSE_DETECTED
+            throw new InvalidRefreshTokenException("reuse");
+        }
+        if (current.isExpired()) throw new InvalidRefreshTokenException("expired");
+        Issued next = issue(current.getUsername(), current.getFamilyId());
+        current.revoke(next.entity().getId());
+        return next;
+    }
+
+    static String sha256(String s) {
+        try {
+            return HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+    }
+}
+// Lockout driven by events, not by the controller
+@Component
+public class LockoutListener {
+    @EventListener
+    @Transactional
+    public void onFailure(AuthenticationFailureBadCredentialsEvent e) {
+        users.findByUsername(e.getAuthentication().getName()).ifPresent(u -> {
+            u.registerFailure();                       // attempts++, lock at 5 for 15 min
+            audit.record(u.isLocked() ? AuditType.LOCKED : AuditType.LOGIN_FAILED, u.getUsername());
+        });
+    }
+    @EventListener
+    @Transactional
+    public void onSuccess(AuthenticationSuccessEvent e) { /* TODO reset counter, audit LOGIN_OK */ }
+}
+Expected output
+$ curl -s -X POST localhost:8080/api/auth/login -d '{"username":"alice","password":"Alice-pass-123"}' -H 'Content-Type: application/json'
+{"token":"eyJ...","tokenType":"Bearer","expiresIn":900,"refreshToken":"kX9x...","refreshExpiresIn":604800}
+
+$ curl -s -X POST localhost:8080/api/auth/refresh -d '{"refreshToken":"kX9x..."}' -H 'Content-Type: application/json'
+{"token":"eyJ...","tokenType":"Bearer","expiresIn":900,"refreshToken":"Qm2v...","refreshExpiresIn":604800}
+
+$ curl -i -X POST localhost:8080/api/auth/refresh -d '{"refreshToken":"kX9x..."}' -H 'Content-Type: application/json'
+HTTP/1.1 401
+{"type":"about:blank","title":"Unauthorized","status":401,"detail":"Refresh token invalid","instance":"/api/auth/refresh"}
+-- security_audit: REFRESH_REUSE_DETECTED alice family=5c1e... ; all tokens of the family revoked
+
+$ for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w '%{http_code} ' -X POST localhost:8080/api/auth/login \
+      -H 'Content-Type: application/json' -d '{"username":"alice","password":"nope"}'; done
+401 401 401 401 401 429
+
+$ ./mvnw -q verify
+[INFO] Tests run: 31, Failures: 0, Errors: 0, Skipped: 0
+Show hints
+
+Never store or log the raw refresh token; look it up by hash. A leaked database then gives an attacker nothing usable.
+Put the rate limiter in a OncePerRequestFilter registered addFilterBefore(..., BearerTokenAuthenticationFilter.class) and restricted to POST /api/auth/login; Bucket4j: Bucket.builder().addLimit(Bandwidth.builder().capacity(5).refillGreedy(5, Duration.ofMinutes(1)).build()).build(), one bucket per key in a ConcurrentHashMap.
+Behind a proxy the client IP is in X-Forwarded-For; use ForwardedHeaderFilter or server.forward-headers-strategy=framework, and only trust it from your own proxy.
+The lockout check belongs in UserDetails.isAccountNonLocked(); Spring then throws LockedException, which your entry point maps to the same 401 body as bad credentials.
+In AuthLifecycleIT use TestRestTemplate and one @Test per scenario step order is important; set @TestMethodOrder(OrderAnnotation.class) or write one long test with clear comments.
+Acceptance checklist
+Refresh tokens are opaque, stored hashed, rotated on every use; reuse revokes the family; logout revokes the family; all verified by AuthLifecycleIT.
+Login is rate-limited (429 with Retry-After) and accounts lock after 5 failures for 15 minutes without revealing the lock to the client.
+The security_audit table records all eight event types in REQUIRES_NEW transactions and is readable by ADMIN only.
+docs/owasp-checklist.md maps all ten categories to a control and evidence, or an explicit gap with a plan.

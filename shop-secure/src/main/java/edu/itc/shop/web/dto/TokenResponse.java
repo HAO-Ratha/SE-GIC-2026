@@ -1,6 +1,6 @@
 package edu.itc.shop.web.dto;
 
-public record TokenResponse(String token, String tokenType, long expiresIn) {
+public record TokenResponse(String token, String tokenType, long expiresIn, String refreshToken, long refreshExpiresIn) {
 
     @Override
     public String toString() {

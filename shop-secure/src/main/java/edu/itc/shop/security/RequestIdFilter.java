@@ -17,7 +17,8 @@ public class RequestIdFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String requestId = UUID.randomUUID().toString();
         response.setHeader("X-Request-Id", requestId);
-        try (var ignored = MDC.putCloseable("rid", requestId)) {
+        try (var rid = MDC.putCloseable("rid", requestId);
+                var ip = MDC.putCloseable("ip", request.getRemoteAddr())) {
             chain.doFilter(request, response);
         }
     }

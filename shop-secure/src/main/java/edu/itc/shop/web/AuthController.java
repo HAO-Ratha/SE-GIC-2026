@@ -1,71 +1,78 @@
 package edu.itc.shop.web;
 
-import java.time.Instant;
-import java.util.UUID;
-
-import edu.itc.shop.config.JwtConfig;
-import edu.itc.shop.config.SecurityProps;
+import edu.itc.shop.service.AuthService;
+import edu.itc.shop.service.InvalidRefreshTokenException;
+import edu.itc.shop.service.LoginRateLimiter;
+import edu.itc.shop.service.RefreshTokenService;
 import edu.itc.shop.web.dto.LoginRequest;
+import edu.itc.shop.web.dto.RefreshRequest;
 import edu.itc.shop.web.dto.TokenResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
-import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.JwsHeader;
-import org.springframework.security.oauth2.jwt.JwtClaimsSet;
-import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
 
-    private final AuthenticationManager authentication;
-    private final JwtEncoder encoder;
-    private final SecurityProps settings;
+    private final AuthService auth;
+    private final RefreshTokenService refreshTokens;
+    private final LoginRateLimiter rateLimiter;
 
-    public AuthController(AuthenticationManager authentication, JwtEncoder encoder, SecurityProps settings) {
-        this.authentication = authentication;
-        this.encoder = encoder;
-        this.settings = settings;
+    public AuthController(AuthService auth, RefreshTokenService refreshTokens, LoginRateLimiter rateLimiter) {
+        this.auth = auth;
+        this.refreshTokens = refreshTokens;
+        this.rateLimiter = rateLimiter;
     }
 
     @PostMapping("/login")
-    TokenResponse login(@Valid @RequestBody LoginRequest request, BindingResult errors) {
+    ResponseEntity<?> login(@Valid @RequestBody LoginRequest request, BindingResult errors, HttpServletRequest http) {
+        long delay = rateLimiter.retryAfter(http.getRemoteAddr(), request.username());
+        if (delay > 0) {
+            ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS,
+                    "Too many login attempts");
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, Long.toString(delay)).body(problem);
+        }
         if (errors.hasErrors()) {
             throw new BadCredentialsException("Bad credentials");
         }
-        var user = authentication.authenticate(
-                UsernamePasswordAuthenticationToken.unauthenticated(request.username(), request.password()));
-        Instant now = Instant.now();
-        var roles = user.getAuthorities().stream().map(GrantedAuthority::getAuthority)
-                .filter(authority -> authority.startsWith("ROLE_")).sorted().toList();
-        JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer(JwtConfig.ISSUER)
-                .subject(user.getName())
-                .issuedAt(now)
-                .expiresAt(now.plus(settings.accessTokenTtl()))
-                .claim("roles", roles)
-                .id(UUID.randomUUID().toString())
-                .build();
-        String token = encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
-                .getTokenValue();
-        return new TokenResponse(token, "Bearer", settings.accessTokenTtl().toSeconds());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(auth.login(request.username(), request.password()));
+    }
+
+    @PostMapping("/refresh")
+    ResponseEntity<TokenResponse> refresh(@Valid @RequestBody RefreshRequest request, BindingResult errors) {
+        if (errors.hasErrors()) throw new InvalidRefreshTokenException();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(auth.refresh(request.refreshToken()));
+    }
+
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void logout(@Valid @RequestBody RefreshRequest request, BindingResult errors) {
+        if (errors.hasErrors()) throw new InvalidRefreshTokenException();
+        refreshTokens.logout(request.refreshToken());
     }
 
     @ExceptionHandler(AuthenticationException.class)
     ProblemDetail invalidCredentials() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Bad credentials");
+    }
+
+    @ExceptionHandler(InvalidRefreshTokenException.class)
+    ProblemDetail invalidRefreshToken() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Refresh token invalid");
     }
 }

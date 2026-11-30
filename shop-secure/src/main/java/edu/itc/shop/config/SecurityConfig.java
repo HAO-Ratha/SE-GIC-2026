@@ -48,6 +48,7 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.DELETE, "/api/products/**").hasRole("ADMIN")
 				.requestMatchers(HttpMethod.POST, "/api/register").permitAll()
 				.requestMatchers("/api/auth/**").permitAll()
+				.requestMatchers("/api/admin/**").hasRole("ADMIN")
 				.requestMatchers("/api/**").authenticated()
 				.anyRequest().denyAll())
 				.oauth2ResourceServer(oauth -> oauth.authenticationEntryPoint(unauthorized)

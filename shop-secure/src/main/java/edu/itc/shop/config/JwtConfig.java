@@ -1,6 +1,7 @@
 package edu.itc.shop.config;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -26,6 +27,11 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 public class JwtConfig {
 
     public static final String ISSUER = "shop-api";
+
+    @Bean
+    Clock securityClock() {
+        return Clock.systemUTC();
+    }
 
     @Bean
     SecretKey jwtKey(SecurityProps settings) {

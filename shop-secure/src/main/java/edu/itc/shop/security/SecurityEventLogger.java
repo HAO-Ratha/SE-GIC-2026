@@ -1,5 +1,7 @@
 package edu.itc.shop.security;
 
+import edu.itc.shop.domain.AuditType;
+import edu.itc.shop.service.AuditService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.aopalliance.intercept.MethodInvocation;
 import org.slf4j.Logger;
@@ -16,6 +18,11 @@ import org.springframework.stereotype.Component;
 public class SecurityEventLogger {
 
     private static final Logger LOG = LoggerFactory.getLogger("SECURITY");
+    private final AuditService audit;
+
+    public SecurityEventLogger(AuditService audit) {
+        this.audit = audit;
+    }
 
     @EventListener
     void loginSucceeded(AuthenticationSuccessEvent event) {
@@ -41,7 +48,9 @@ public class SecurityEventLogger {
             case HttpServletRequest request -> safe(request.getRequestURI());
             default -> "request";
         };
-        LOG.warn("access.denied user={} object={}", principal == null ? "anonymous" : safe(principal.getName()), target);
+        String username = principal == null ? "anonymous" : principal.getName();
+        LOG.warn("access.denied user={} object={}", safe(username), target);
+        audit.record(AuditType.ACCESS_DENIED, username, target);
     }
 
     private static String safe(String value) {
