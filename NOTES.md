@@ -13,6 +13,19 @@ Do not fix them yet: write down the class, what you expected and what happened. 
 Paste the `UnnecessaryStubbingException` message here, then say how you fixed the test.
 
 ```text
+UnnecessaryStubbingException:
+Unnecessary stubbings detected.
+Clean & maintainable test code requires zero unnecessary code.
+Following stubbings are unnecessary:
+1. -> at edu.itc.shop.service.ProductServiceTest
+   .demonstratesUnnecessaryStubbing(ProductServiceTest.java:197)
+```
+
+### After the fix
+
+I removed the unused stub and temporary demonstration test.
+
+Mockito strict stubs helps keep tests clean by detecting unused stubbing.
 
 ```
 
